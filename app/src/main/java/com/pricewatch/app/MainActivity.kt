@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         root.addView(list)
 
         root.addView(text(
-            "Checks every 6 hours. Tap an item to edit it, long-press to open the store.",
+            "Checks every 6 hours. Tap an item to edit it, long-press to open the cheapest store.",
             12f, Theme.MUTED,
         ).apply {
             gravity = Gravity.CENTER
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
             }
             setOnClickListener { editDialog(item) }
             setOnLongClickListener {
-                item.urls.firstOrNull()?.let { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }
+                openLink(item.bestLink)
                 true
             }
         }
@@ -208,6 +208,15 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(72)))
         }
 
+        // Straight to the store that has the best price right now.
+        if (cur != null && item.bestLink != null) {
+            box.addView(text("Open ${cur.store} · ${Format.money(cur.price)} ›", 14f,
+                if (atLow) Theme.GREEN else Theme.CYAN, bold = true).apply {
+                setPadding(0, dp(10), 0, dp(2))
+                setOnClickListener { openLink(item.bestLink) }
+            })
+        }
+
         val details = buildList {
             if (!atLow && low != null && item.history.size > 1) {
                 add("Lowest ${Format.money(low.price)} at ${low.store} on " +
@@ -243,6 +252,15 @@ class MainActivity : Activity() {
         textSize = size
         setTextColor(color)
         if (bold) setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
+    }
+
+    private fun openLink(url: String?) {
+        if (url == null) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Couldn't open $url", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun badge(label: String, color: Int, filled: Boolean) =

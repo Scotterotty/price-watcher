@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.RemoteViews
 
 /** Home-screen widget: one row per item with current price and all-time low. */
@@ -54,7 +55,15 @@ class PriceWidget : AppWidgetProvider() {
                     low != null -> "Low ${Format.money(low.price)} · ${cur.store}"
                     else -> cur.store
                 }
-                views.addView(R.id.widget_rows, row(context, item.name, price, detail, item.isAtLowest, soldOut, item.history.map { it.price }))
+                val rowView = row(context, item.name, price, detail, item.isAtLowest, soldOut, item.history.map { it.price })
+                // Tapping a row opens the store with the best price; the rest of the widget opens the app.
+                item.bestLink?.let { url ->
+                    rowView.setOnClickPendingIntent(R.id.row_root, PendingIntent.getActivity(
+                        context, item.id.hashCode(), Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    ))
+                }
+                views.addView(R.id.widget_rows, rowView)
             }
 
             val lastChecked = items.mapNotNull { it.lastChecked }.maxOrNull()

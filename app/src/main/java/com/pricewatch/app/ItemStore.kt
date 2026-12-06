@@ -37,6 +37,14 @@ data class WatchItem(
 
     val isOutOfStock: Boolean get() = stock == Stock.OUT_OF_STOCK
 
+    /** The product link for [store], falling back to the first link. */
+    fun linkFor(store: String?): String? =
+        urls.firstOrNull { store != null && PriceChecker.storeName(PriceChecker.hostOf(it)) == store }
+            ?: urls.firstOrNull()
+
+    /** The link to the store with the best price right now. */
+    val bestLink: String? get() = linkFor(current?.store)
+
     val isAtLowest: Boolean
         get() {
             if (isOutOfStock) return false

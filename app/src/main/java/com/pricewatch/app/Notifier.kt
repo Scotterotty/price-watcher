@@ -36,8 +36,7 @@ object Notifier {
         }
         val stockNote = if (backInStock && reason != AlertReason.BACK_IN_STOCK) " · back in stock" else ""
         // Tapping the notification opens the store that has the low price.
-        val url = item.urls.firstOrNull { PriceChecker.storeName(PriceChecker.hostOf(it)) == cur.store }
-            ?: item.urls.firstOrNull()
+        val url = item.linkFor(cur.store)
         val intent = if (url != null) Intent(Intent.ACTION_VIEW, Uri.parse(url))
         else Intent(context, MainActivity::class.java)
         val pi = PendingIntent.getActivity(
