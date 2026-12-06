@@ -17,12 +17,12 @@ object Notifier {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Price alerts", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Tells you when a watched item hits its lowest price"
+                description = "Tells you when a watched item hits its lowest price or comes back in stock"
             }
         )
     }
 
-    fun notifyPrice(context: Context, item: WatchItem, reason: AlertReason) {
+    fun notifyPrice(context: Context, item: WatchItem, reason: AlertReason, backInStock: Boolean = false) {
         if (Build.VERSION.SDK_INT >= 33 &&
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -32,7 +32,9 @@ object Notifier {
             AlertReason.NEW_LOW -> "New lowest price: ${Format.money(cur.price)}"
             AlertReason.BACK_AT_LOW -> "Back at its lowest: ${Format.money(cur.price)}"
             AlertReason.TARGET_HIT -> "Hit your target: ${Format.money(cur.price)}"
+            AlertReason.BACK_IN_STOCK -> "Back in stock: ${Format.money(cur.price)}"
         }
+        val stockNote = if (backInStock && reason != AlertReason.BACK_IN_STOCK) " · back in stock" else ""
         // Tapping the notification opens the store that has the low price.
         val url = item.urls.firstOrNull { PriceChecker.storeName(PriceChecker.hostOf(it)) == cur.store }
             ?: item.urls.firstOrNull()
@@ -46,7 +48,7 @@ object Notifier {
         val n = android.app.Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_tag)
             .setContentTitle(title)
-            .setContentText("${item.name} at ${cur.store}")
+            .setContentText("${item.name} at ${cur.store}$stockNote")
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()
