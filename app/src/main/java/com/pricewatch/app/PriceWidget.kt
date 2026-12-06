@@ -36,20 +36,25 @@ class PriceWidget : AppWidgetProvider() {
             views.removeAllViews(R.id.widget_rows)
 
             if (items.isEmpty()) {
-                views.addView(R.id.widget_rows, row(context, "Tap to add an item", "", "", false, emptyList()))
+                views.addView(R.id.widget_rows, row(context, "Tap to add an item", "", "", false, false, emptyList()))
             }
             items.take(MAX_ROWS).forEach { item ->
                 val cur = item.current
                 val low = item.lowest
                 val price = cur?.let { Format.money(it.price) } ?: "—"
+                val soldOut = item.isOutOfStock
                 val detail = when {
                     item.urls.isEmpty() -> "Add a store link"
+                    soldOut -> "Out of stock" + (cur?.let { " · ${it.store}" } ?: "")
                     cur == null -> item.lastError ?: "Not checked yet"
+                    item.isAtLowest && item.stock == Stock.IN_STOCK -> "Lowest · in stock · ${cur.store}"
                     item.isAtLowest -> "Lowest price · ${cur.store}"
+                    item.stock == Stock.PREORDER -> "Pre-order · ${cur.store}"
+                    low != null && item.stock == Stock.IN_STOCK -> "In stock · low ${Format.money(low.price)} · ${cur.store}"
                     low != null -> "Low ${Format.money(low.price)} · ${cur.store}"
                     else -> cur.store
                 }
-                views.addView(R.id.widget_rows, row(context, item.name, price, detail, item.isAtLowest, item.history.map { it.price }))
+                views.addView(R.id.widget_rows, row(context, item.name, price, detail, item.isAtLowest, soldOut, item.history.map { it.price }))
             }
 
             val lastChecked = items.mapNotNull { it.lastChecked }.maxOrNull()
@@ -71,13 +76,22 @@ class PriceWidget : AppWidgetProvider() {
         }
 
         private fun row(
-            context: Context, name: String, price: String, detail: String, atLow: Boolean, prices: List<Double>,
+            context: Context, name: String, price: String, detail: String, atLow: Boolean, soldOut: Boolean,
+            prices: List<Double>,
         ): RemoteViews = RemoteViews(context.packageName, R.layout.widget_row).apply {
             setTextViewText(R.id.row_name, name)
             setTextViewText(R.id.row_price, price)
             setTextViewText(R.id.row_detail, detail)
-            setTextColor(R.id.row_price, if (atLow) Theme.GREEN else Theme.TEXT)
-            setTextColor(R.id.row_detail, if (atLow) Theme.GREEN else Theme.MUTED)
+            setTextColor(R.id.row_price, when {
+                atLow -> Theme.GREEN
+                soldOut -> Theme.MUTED
+                else -> Theme.TEXT
+            })
+            setTextColor(R.id.row_detail, when {
+                atLow -> Theme.GREEN
+                soldOut -> Theme.RED
+                else -> Theme.MUTED
+            })
             setInt(R.id.row_root, "setBackgroundResource",
                 if (atLow) R.drawable.widget_row_bg_low else R.drawable.widget_row_bg)
             if (prices.size >= 2) {

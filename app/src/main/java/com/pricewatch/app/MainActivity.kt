@@ -128,13 +128,18 @@ class MainActivity : Activity() {
         val cur = item.current
         val low = item.lowest
         val atLow = item.isAtLowest
+        val soldOut = item.isOutOfStock
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(16), dp(18), dp(16))
             background = GradientDrawable().apply {
                 cornerRadius = dp(20).toFloat()
                 setColor(if (atLow) Theme.CARD_LOW else Theme.CARD)
-                setStroke(dp(1), if (atLow) Theme.GREEN else 0x22FFFFFF)
+                setStroke(dp(1), when {
+                    atLow -> Theme.GREEN
+                    soldOut -> 0x66FF6B81
+                    else -> 0x22FFFFFF
+                })
             }
             if (Build.VERSION.SDK_INT >= 28 && atLow) {
                 elevation = dp(8).toFloat()
@@ -156,15 +161,12 @@ class MainActivity : Activity() {
         titleRow.addView(text(item.name, 16f, Theme.TEXT, bold = true).apply {
             maxLines = 2
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        if (atLow) {
-            titleRow.addView(text("LOWEST", 11f, Theme.BG, bold = true).apply {
-                letterSpacing = 0.1f
-                setPadding(dp(10), dp(4), dp(10), dp(4))
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(99).toFloat()
-                    setColor(Theme.GREEN)
-                }
-            })
+        if (atLow) titleRow.addView(badge("LOWEST", Theme.GREEN, filled = true))
+        when (item.stock) {
+            Stock.OUT_OF_STOCK -> titleRow.addView(badge("OUT OF STOCK", Theme.RED, filled = true))
+            Stock.PREORDER -> titleRow.addView(badge("PRE-ORDER", Theme.VIOLET, filled = false))
+            Stock.IN_STOCK -> if (!atLow) titleRow.addView(badge("IN STOCK", Theme.GREEN, filled = false))
+            Stock.UNKNOWN -> {}
         }
         box.addView(titleRow)
 
@@ -175,7 +177,11 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, 0)
         }
         priceRow.addView(text(cur?.let { Format.money(it.price) } ?: "—", 34f,
-            if (atLow) Theme.GREEN else Theme.TEXT).apply {
+            when {
+                atLow -> Theme.GREEN
+                soldOut -> Theme.MUTED
+                else -> Theme.TEXT
+            }).apply {
             setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL))
         })
         val prev = item.history.dropLast(1).lastOrNull()
@@ -187,7 +193,10 @@ class MainActivity : Activity() {
             ).apply { setPadding(0, 0, 0, dp(6)) })
         }
         box.addView(priceRow)
-        if (cur != null) box.addView(text("at ${cur.store}", 13f, Theme.MUTED))
+        if (cur != null) {
+            val note = if (cur.stock == Stock.OUT_OF_STOCK) " · out of stock there" else ""
+            box.addView(text("at ${cur.store}$note", 13f, if (note.isEmpty()) Theme.MUTED else Theme.RED))
+        }
 
         // Price-trend sparkline.
         if (item.history.size >= 2) {
@@ -203,6 +212,9 @@ class MainActivity : Activity() {
             if (!atLow && low != null && item.history.size > 1) {
                 add("Lowest ${Format.money(low.price)} at ${low.store} on " +
                     java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(low.time))
+            }
+            if (item.storeStock.size > 1 || (item.storeStock.isNotEmpty() && item.stock != Stock.UNKNOWN)) {
+                add(item.storeStock.entries.joinToString(" · ") { (s, k) -> "$s: ${k.label.lowercase()}" })
             }
             item.targetPrice?.let { add("Target ${Format.money(it)}") }
             add("${item.urls.size} store link${if (item.urls.size == 1) "" else "s"} · checked ${Format.ago(item.lastChecked)}")
@@ -232,6 +244,17 @@ class MainActivity : Activity() {
         setTextColor(color)
         if (bold) setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD))
     }
+
+    private fun badge(label: String, color: Int, filled: Boolean) =
+        text(label, 11f, if (filled) Theme.BG else color, bold = true).apply {
+            letterSpacing = 0.1f
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(99).toFloat()
+                if (filled) setColor(color) else setStroke(dp(1), color)
+            }
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) }
+        }
 
     private fun pill(label: String, filled: Boolean, onClick: () -> Unit) = Button(this).apply {
         text = label

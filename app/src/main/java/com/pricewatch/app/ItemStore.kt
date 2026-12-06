@@ -5,7 +5,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-data class PricePoint(val time: Long, val price: Double, val store: String)
+data class PricePoint(
+    val time: Long,
+    val price: Double,
+    val store: String,
+    /** Whether that store could actually sell it at this price. */
+    val stock: Stock = Stock.UNKNOWN,
+)
 
 data class WatchItem(
     val id: String = UUID.randomUUID().toString(),
@@ -18,12 +24,24 @@ data class WatchItem(
     val lastError: String? = null,
     /** Price we last sent a notification for, so we don't repeat ourselves. */
     val lastAlertedPrice: Double? = null,
+    /** Stock at the last check, across all stores: in stock anywhere wins. */
+    val stock: Stock = Stock.UNKNOWN,
+    /** Stock at each store at the last check, by store name. */
+    val storeStock: Map<String, Stock> = emptyMap(),
 ) {
     val current: PricePoint? get() = history.lastOrNull()
-    val lowest: PricePoint? get() = history.minByOrNull { it.price }
+
+    /** Lowest price you could actually buy at: out-of-stock prices don't count. */
+    val lowest: PricePoint?
+        get() = history.filter { it.stock.buyable }.minByOrNull { it.price }
+
+    val isOutOfStock: Boolean get() = stock == Stock.OUT_OF_STOCK
+
     val isAtLowest: Boolean
         get() {
+            if (isOutOfStock) return false
             val c = current ?: return false
+            if (!c.stock.buyable) return false
             val l = lowest ?: return false
             return history.size > 1 && c.price <= l.price
         }
@@ -80,9 +98,13 @@ class ItemStore(context: Context) {
         it.lastChecked?.let { t -> put("lastChecked", t) }
         it.lastError?.let { e -> put("lastError", e) }
         it.lastAlertedPrice?.let { p -> put("lastAlertedPrice", p) }
+        put("stock", it.stock.name)
+        put("storeStock", JSONObject().apply { it.storeStock.forEach { (k, v) -> put(k, v.name) } })
         put("history", JSONArray().apply {
             it.history.forEach { p ->
-                put(JSONObject().put("t", p.time).put("p", p.price).put("s", p.store))
+                val o = JSONObject().put("t", p.time).put("p", p.price).put("s", p.store)
+                if (p.stock != Stock.UNKNOWN) o.put("k", p.stock.name)
+                put(o)
             }
         })
     }
@@ -97,11 +119,15 @@ class ItemStore(context: Context) {
             targetPrice = if (o.has("targetPrice")) o.getDouble("targetPrice") else null,
             history = (0 until hist.length()).map {
                 val p = hist.getJSONObject(it)
-                PricePoint(p.getLong("t"), p.getDouble("p"), p.optString("s"))
+                PricePoint(p.getLong("t"), p.getDouble("p"), p.optString("s"), Stock.parse(p.optString("k")))
             },
             lastChecked = if (o.has("lastChecked")) o.getLong("lastChecked") else null,
             lastError = if (o.has("lastError")) o.getString("lastError") else null,
             lastAlertedPrice = if (o.has("lastAlertedPrice")) o.getDouble("lastAlertedPrice") else null,
+            stock = Stock.parse(o.optString("stock")),
+            storeStock = o.optJSONObject("storeStock")?.let { s ->
+                s.keys().asSequence().associateWith { k -> Stock.parse(s.optString(k)) }
+            } ?: emptyMap(),
         )
     }
 
